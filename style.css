@@ -43,6 +43,30 @@ nav { display: flex; gap: 4px; flex-shrink: 0; }
 }
 .nav-btn:hover, .nav-btn.active { background: rgba(255,255,255,0.22); color: white; }
 
+/* ─── Auth button ─── */
+.auth-container { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.auth-btn {
+  padding: 6px 14px; border-radius: 20px;
+  font-size: 0.8rem; font-weight: 700;
+  cursor: pointer; border: 2px solid transparent;
+  transition: all 0.2s;
+}
+.auth-btn--login {
+  background: white; color: var(--primary);
+  border-color: white;
+}
+.auth-btn--login:hover { background: var(--primary-light); border-color: var(--primary-light); }
+.auth-btn--logout {
+  background: transparent; color: rgba(255,255,255,0.85);
+  border-color: rgba(255,255,255,0.5);
+}
+.auth-btn--logout:hover { background: rgba(255,255,255,0.15); color: white; }
+.auth-status {
+  font-size: 0.75rem; font-weight: 600;
+  padding: 3px 10px; border-radius: 12px;
+}
+.auth-status--connected { background: rgba(255,255,255,0.2); color: white; }
+
 /* ─── Main layout ─── */
 main { max-width: 860px; margin: 0 auto; padding: 24px 16px 48px; }
 .tab { display: none; }
