@@ -1,39 +1,43 @@
 'use strict';
 
-// ── 定数 ──────────────────────────────────────────────────────────
 const AREAS = {
-  north:  { label: '都心・北部', desc: '銀座・池袋・秋葉原', icon: '🏢', tabelogArea: '銀座・池袋・秋葉原' },
-  east:   { label: '東部',       desc: '上野・浅草・錦糸町', icon: '🏯', tabelogArea: '上野・浅草・錦糸町' },
-  west:   { label: '西部',       desc: '新宿・渋谷・中野',   icon: '🏙️', tabelogArea: '新宿・渋谷' },
-  south:  { label: '南部',       desc: '六本木・品川・恵比寿', icon: '🗼', tabelogArea: '六本木・品川・恵比寿' },
+  north: { label: '北エリア', desc: '池袋・大塚・巣鴨・駒込・田端',    icon: '🏟️' },
+  east:  { label: '東エリア', desc: '上野・秋葉原・神田・東京・有楽町', icon: '🏯' },
+  west:  { label: '西エリア', desc: '渋谷・原宿・新宿・高田馬場',       icon: '🌆' },
+  south: { label: '南エリア', desc: '品川・大崎・五反田・目黒・恵比寿', icon: '🗼' },
 };
 
 const FOODS = {
-  seafood:  { label: '海鮮居酒屋', emoji: '🐟', keyword: '海鮮居酒屋' },
-  yakitori: { label: '焼き鳥',     emoji: '🍗', keyword: '焼き鳥' },
-  local:    { label: '郷土料理',   emoji: '🍲', keyword: '郷土料理' },
-  italian:  { label: 'イタリアン', emoji: '🍝', keyword: 'イタリアン' },
-  korean:   { label: '韓国料理',   emoji: '🥩', keyword: '韓国料理' },
+  seafood:  { label: '海鮮居酒屋', emoji: '🐟' },
+  yakitori: { label: '焼き鳥',     emoji: '🍗' },
+  local:    { label: '郷土料理',   emoji: '🍲' },
+  italian:  { label: 'イタリアン', emoji: '🍝' },
+  korean:   { label: '韓国料理',   emoji: '🥩' },
 };
 
-// 食べログ検索URL生成（エリア名・ジャンルキーワードで検索）
-function tabelogUrl(areaLabel, foodKeyword) {
-  const q = encodeURIComponent(`${areaLabel} ${foodKeyword}`);
-  return `https://tabelog.com/rstLst/?vs=1&sa=${encodeURIComponent(areaLabel)}&sk=${encodeURIComponent(foodKeyword)}&lid=top_navi`;
+// ── API ───────────────────────────────────────────────────────────────
+let votes = [];
+
+async function loadVotes() {
+  try {
+    const res = await fetch('/api/responses');
+    if (!res.ok) throw new Error();
+    votes = await res.json();
+    renderVoterList();
+  } catch {
+    // ネットワークエラーは無視
+  }
 }
-
-// ── ストレージ ─────────────────────────────────────────────────────
-const store = {
-  get: () => JSON.parse(localStorage.getItem('dps_votes') || '[]'),
-  set: v => localStorage.setItem('dps_votes', JSON.stringify(v)),
-};
-let votes = store.get();
 
 // ── ユーティリティ ─────────────────────────────────────────────────
-function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2); }
 function esc(s) {
-  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  return String(s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
 }
+
 function toast(msg) {
   const el = document.getElementById('toast');
   el.textContent = msg;
@@ -41,14 +45,11 @@ function toast(msg) {
   clearTimeout(el._t);
   el._t = setTimeout(() => el.classList.add('hidden'), 2500);
 }
+
 function dateLabel(d) {
   const dt = new Date(d + 'T00:00:00');
-  const wd = ['日','月','火','水','木','金','土'][dt.getDay()];
-  return `${dt.getMonth()+1}/${dt.getDate()}(${wd})`;
-}
-function isPast(dateStr) {
-  const today = new Date(); today.setHours(0,0,0,0);
-  return new Date(dateStr + 'T00:00:00') < today;
+  const wd = ['日', '月', '火', '水', '木', '金', '土'][dt.getDay()];
+  return `${dt.getMonth() + 1}/${dt.getDate()}(${wd})`;
 }
 
 // ── タブ切り替え ────────────────────────────────────────────────────
@@ -58,18 +59,20 @@ document.querySelectorAll('.nav-btn').forEach(btn => {
     document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
     btn.classList.add('active');
     document.getElementById('tab-' + btn.dataset.tab).classList.add('active');
-    if (btn.dataset.tab === 'result') renderResult();
-    if (btn.dataset.tab === 'admin')  renderAdmin();
+    if (btn.dataset.tab === 'result') loadVotes().then(renderResult);
+    if (btn.dataset.tab === 'admin')  loadVotes().then(renderAdmin);
   });
 });
 
 // ── 確認ダイアログ ──────────────────────────────────────────────────
 let confirmCb = null;
-function confirm(msg, cb) {
+
+function showConfirm(msg, cb) {
   document.getElementById('confirm-msg').textContent = msg;
   confirmCb = cb;
   document.getElementById('modal-confirm').classList.remove('hidden');
 }
+
 document.getElementById('confirm-ok').addEventListener('click', () => {
   document.getElementById('modal-confirm').classList.add('hidden');
   if (confirmCb) confirmCb();
@@ -87,35 +90,31 @@ let dpMonth = new Date().getMonth();
 let selectedDates = new Set();
 
 function renderDP() {
-  const label = document.getElementById('dp-month-label');
-  label.textContent = `${dpYear}年 ${dpMonth+1}月`;
+  document.getElementById('dp-month-label').textContent = `${dpYear}年 ${dpMonth + 1}月`;
 
-  const today = new Date(); today.setHours(0,0,0,0);
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
   const firstDay = new Date(dpYear, dpMonth, 1).getDay();
-  const daysInMonth = new Date(dpYear, dpMonth+1, 0).getDate();
+  const daysInMonth = new Date(dpYear, dpMonth + 1, 0).getDate();
   const daysInPrev = new Date(dpYear, dpMonth, 0).getDate();
+  const wds = ['日', '月', '火', '水', '木', '金', '土'];
 
-  const wds = ['日','月','火','水','木','金','土'];
-  let html = `<div class="dp-weekdays">${wds.map((w,i)=>`<div class="dp-weekday">${w}</div>`).join('')}</div><div class="dp-days">`;
+  let html = `<div class="dp-weekdays">${wds.map(w => `<div class="dp-weekday">${w}</div>`).join('')}</div><div class="dp-days">`;
 
-  let cells = [];
-  for (let i = firstDay-1; i >= 0; i--) cells.push({ day: daysInPrev-i, cur: false });
+  const cells = [];
+  for (let i = firstDay - 1; i >= 0; i--) cells.push({ day: daysInPrev - i, cur: false });
   for (let d = 1; d <= daysInMonth; d++) cells.push({ day: d, cur: true });
   while (cells.length % 7) cells.push({ day: cells.length - daysInMonth - firstDay + 1, cur: false });
 
   cells.forEach((cell, idx) => {
     const wd = idx % 7;
     if (!cell.cur) { html += `<div class="dp-day other-month">${cell.day}</div>`; return; }
-    const ds = `${dpYear}-${String(dpMonth+1).padStart(2,'0')}-${String(cell.day).padStart(2,'0')}`;
-    const past = new Date(ds+'T00:00:00') < today;
-    const isToday = new Date(ds+'T00:00:00').getTime() === today.getTime();
+    const ds = `${dpYear}-${String(dpMonth + 1).padStart(2, '0')}-${String(cell.day).padStart(2, '0')}`;
+    const past = new Date(ds + 'T00:00:00') < today;
+    const isToday = new Date(ds + 'T00:00:00').getTime() === today.getTime();
     const sel = selectedDates.has(ds);
-    const cls = ['dp-day',
-      past ? 'past' : '',
-      isToday ? 'today' : '',
-      sel ? 'selected' : '',
-      wd === 0 ? 'sun' : wd === 6 ? 'sat' : '',
-    ].filter(Boolean).join(' ');
+    const cls = ['dp-day', past ? 'past' : '', isToday ? 'today' : '', sel ? 'selected' : '',
+      wd === 0 ? 'sun' : wd === 6 ? 'sat' : ''].filter(Boolean).join(' ');
     html += `<div class="${cls}" data-date="${ds}">${cell.day}</div>`;
   });
 
@@ -124,8 +123,8 @@ function renderDP() {
 
   document.querySelectorAll('#dp-grid .dp-day[data-date]').forEach(el => {
     el.addEventListener('click', () => {
-      const d = el.dataset.date;
       if (el.classList.contains('past')) return;
+      const d = el.dataset.date;
       if (selectedDates.has(d)) selectedDates.delete(d);
       else selectedDates.add(d);
       renderDP();
@@ -142,11 +141,13 @@ function renderSelectedChips() {
 }
 
 document.getElementById('dp-prev').addEventListener('click', () => {
-  dpMonth--; if (dpMonth < 0) { dpMonth = 11; dpYear--; }
+  dpMonth--;
+  if (dpMonth < 0) { dpMonth = 11; dpYear--; }
   renderDP();
 });
 document.getElementById('dp-next').addEventListener('click', () => {
-  dpMonth++; if (dpMonth > 11) { dpMonth = 0; dpYear++; }
+  dpMonth++;
+  if (dpMonth > 11) { dpMonth = 0; dpYear++; }
   renderDP();
 });
 
@@ -171,34 +172,41 @@ document.querySelectorAll('.food-card').forEach(card => {
 });
 
 // ── フォーム送信 ────────────────────────────────────────────────────
-document.getElementById('btn-submit').addEventListener('click', () => {
+document.getElementById('btn-submit').addEventListener('click', async () => {
   const name = document.getElementById('input-name').value.trim();
-  if (!name) { toast('⚠️ お名前を入力してください'); return; }
+  if (!name)               { toast('⚠️ お名前を入力してください'); return; }
   if (selectedDates.size === 0) { toast('⚠️ 参加できる日を1日以上選んでください'); return; }
-  if (!selectedArea) { toast('⚠️ 希望エリアを選択してください'); return; }
-  if (!selectedFood) { toast('⚠️ 希望のごはんを選択してください'); return; }
+  if (!selectedArea)       { toast('⚠️ 希望エリアを選択してください'); return; }
+  if (!selectedFood)       { toast('⚠️ 希望のごはんを選択してください'); return; }
 
-  const vote = {
-    id: uid(),
-    name,
-    dates: [...selectedDates].sort(),
-    area: selectedArea,
-    food: selectedFood,
-    ts: Date.now(),
-  };
-  votes.push(vote);
-  store.set(votes);
+  const btn = document.getElementById('btn-submit');
+  btn.disabled = true;
+  btn.textContent = '送信中...';
 
-  // フォームリセット
-  document.getElementById('input-name').value = '';
-  selectedDates.clear();
-  selectedArea = null;
-  selectedFood = null;
-  document.querySelectorAll('.area-card, .food-card').forEach(c => c.classList.remove('selected'));
-  renderDP();
-  renderSelectedChips();
-  renderVoterList();
-  toast(`✅ ${name} さんの回答を登録しました`);
+  try {
+    const res = await fetch('/api/response', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, dates: [...selectedDates].sort(), area: selectedArea, food: selectedFood }),
+    });
+    const data = await res.json();
+    if (!res.ok) { toast(`⚠️ ${data.error || '送信に失敗しました'}`); return; }
+
+    document.getElementById('input-name').value = '';
+    selectedDates.clear();
+    selectedArea = null;
+    selectedFood = null;
+    document.querySelectorAll('.area-card, .food-card').forEach(c => c.classList.remove('selected'));
+    renderDP();
+    renderSelectedChips();
+    await loadVotes();
+    toast(`✅ ${esc(name)} さんの回答を登録しました`);
+  } catch {
+    toast('⚠️ 通信エラーが発生しました');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '登録する';
+  }
 });
 
 // ── 登録者チップ ────────────────────────────────────────────────────
@@ -213,7 +221,7 @@ function renderVoterList() {
 function tally(arr) {
   const map = {};
   arr.forEach(v => { map[v] = (map[v] || 0) + 1; });
-  return Object.entries(map).sort((a,b) => b[1]-a[1]);
+  return Object.entries(map).sort((a, b) => b[1] - a[1]);
 }
 
 function renderResult() {
@@ -225,9 +233,8 @@ function renderResult() {
   document.getElementById('result-empty').classList.add('hidden');
   document.getElementById('result-content').classList.remove('hidden');
 
-  // ── 日程集計 ────────────────────────────────────────────────────
+  // 日程集計
   const dateCounts = tally(votes.flatMap(v => v.dates));
-  const maxDateVotes = dateCounts[0]?.[1] || 1;
   document.getElementById('result-dates').innerHTML = dateCounts.slice(0, 10).map(([d, cnt], i) => {
     const medal = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : '';
     const cls = i === 0 ? 'top1' : i <= 2 ? 'top2' : '';
@@ -238,17 +245,17 @@ function renderResult() {
     </div>`;
   }).join('') || '<span style="color:var(--text-muted)">データなし</span>';
 
-  // ── エリア集計 ───────────────────────────────────────────────────
+  // エリア集計
   const areaCounts = tally(votes.map(v => v.area));
   const maxArea = areaCounts[0]?.[1] || 1;
   document.getElementById('result-areas').innerHTML = areaCounts.map(([id, cnt], i) => {
     const area = AREAS[id];
+    if (!area) return '';
     const pct = Math.round(cnt / maxArea * 100);
-    const isWin = i === 0;
     return `<div class="result-bar-row">
       <div class="result-bar-label">${area.icon} ${area.label}</div>
       <div class="result-bar-track">
-        <div class="result-bar-fill ${isWin ? 'winner' : ''}" style="width:${pct}%">
+        <div class="result-bar-fill ${i === 0 ? 'winner' : ''}" style="width:${pct}%">
           ${pct >= 15 ? `<span class="result-bar-num">${cnt}票</span>` : ''}
         </div>
       </div>
@@ -256,60 +263,23 @@ function renderResult() {
     </div>`;
   }).join('');
 
-  // ── ごはん集計 ──────────────────────────────────────────────────
+  // ごはん集計
   const foodCounts = tally(votes.map(v => v.food));
   const maxFood = foodCounts[0]?.[1] || 1;
   document.getElementById('result-foods').innerHTML = foodCounts.map(([id, cnt], i) => {
     const food = FOODS[id];
+    if (!food) return '';
     const pct = Math.round(cnt / maxFood * 100);
-    const isWin = i === 0;
     return `<div class="result-bar-row">
       <div class="result-bar-label">${food.emoji} ${food.label}</div>
       <div class="result-bar-track">
-        <div class="result-bar-fill ${isWin ? 'winner' : ''}" style="width:${pct}%">
+        <div class="result-bar-fill ${i === 0 ? 'winner' : ''}" style="width:${pct}%">
           ${pct >= 15 ? `<span class="result-bar-num">${cnt}票</span>` : ''}
         </div>
       </div>
       ${pct < 15 ? `<span class="result-bar-num-outside">${cnt}票</span>` : ''}
     </div>`;
   }).join('');
-
-  // ── 食べログリンク ──────────────────────────────────────────────
-  const winArea = areaCounts[0]?.[0];
-  const winFood = foodCounts[0]?.[0];
-  const winDate = dateCounts[0]?.[0];
-
-  if (winArea && winFood) {
-    const area = AREAS[winArea];
-    const food = FOODS[winFood];
-
-    document.getElementById('tabelog-winner').innerHTML = `
-      <div class="tabelog-winner-item">
-        <span class="tabelog-winner-badge">エリア</span>
-        <span class="tabelog-winner-val">${area.icon} ${area.label}</span>
-      </div>
-      <span style="color:var(--border);font-size:1.2rem">＋</span>
-      <div class="tabelog-winner-item">
-        <span class="tabelog-winner-badge">ごはん</span>
-        <span class="tabelog-winner-val">${food.emoji} ${food.label}</span>
-      </div>
-      ${winDate ? `<span style="color:var(--border);font-size:1.2rem">＋</span>
-      <div class="tabelog-winner-item">
-        <span class="tabelog-winner-badge">日程</span>
-        <span class="tabelog-winner-val">📅 ${dateLabel(winDate)}</span>
-      </div>` : ''}
-    `;
-
-    // 代表エリアごとに食べログリンク生成
-    const areaSubAreas = area.tabelogArea.split('・');
-    document.getElementById('tabelog-links').innerHTML = areaSubAreas.map(sub => {
-      const url = tabelogUrl(sub, food.keyword);
-      return `<a href="${url}" target="_blank" rel="noopener" class="tabelog-link-btn">
-        <span class="tbl-logo">食べログ</span>
-        ${food.emoji} ${food.label}（${sub}）で検索
-      </a>`;
-    }).join('');
-  }
 }
 
 // ── 管理タブ ─────────────────────────────────────────────────────────
@@ -320,8 +290,8 @@ function renderAdmin() {
     return;
   }
   list.innerHTML = votes.map(v => {
-    const area = AREAS[v.area];
-    const food = FOODS[v.food];
+    const area = AREAS[v.area] || { icon: '?', label: v.area };
+    const food = FOODS[v.food] || { emoji: '?', label: v.food };
     return `<div class="admin-item">
       <div class="admin-item-body">
         <div class="admin-item-name">👤 ${esc(v.name)}</div>
@@ -332,34 +302,47 @@ function renderAdmin() {
           <span style="color:var(--text-muted)">${v.dates.map(dateLabel).join(' / ')}</span>
         </div>
       </div>
-      <button class="btn btn-danger btn-sm" onclick="deleteVote('${v.id}')">削除</button>
+      <button class="btn btn-danger btn-sm" onclick="deleteVote('${esc(v.id)}')">削除</button>
     </div>`;
   }).join('');
 }
 
-window.deleteVote = id => {
+window.deleteVote = (id) => {
   const v = votes.find(x => x.id === id);
-  confirm(`${v?.name || ''} さんの回答を削除しますか？`, () => {
-    votes = votes.filter(x => x.id !== id);
-    store.set(votes);
-    renderAdmin();
-    renderVoterList();
-    toast('削除しました');
+  showConfirm(`${v?.name || ''} さんの回答を削除しますか？`, async () => {
+    try {
+      await fetch(`/api/response/${id}`, { method: 'DELETE' });
+      await loadVotes();
+      renderAdmin();
+      toast('削除しました');
+    } catch {
+      toast('⚠️ 削除に失敗しました');
+    }
   });
 };
 
 document.getElementById('btn-reset-all').addEventListener('click', () => {
   if (votes.length === 0) { toast('データがありません'); return; }
-  confirm(`全${votes.length}件のデータを削除しますか？この操作は取り消せません。`, () => {
-    votes = [];
-    store.set(votes);
-    renderAdmin();
-    renderVoterList();
-    toast('全データを削除しました');
+  showConfirm(`全${votes.length}件のデータを削除しますか？この操作は取り消せません。`, async () => {
+    try {
+      await fetch('/api/responses', { method: 'DELETE' });
+      await loadVotes();
+      renderAdmin();
+      toast('全データを削除しました');
+    } catch {
+      toast('⚠️ 削除に失敗しました');
+    }
   });
 });
+
+// ── 自動更新（30秒ごとに最新データを取得）─────────────────────────
+setInterval(async () => {
+  await loadVotes();
+  if (document.querySelector('.nav-btn[data-tab="result"].active')) renderResult();
+  if (document.querySelector('.nav-btn[data-tab="admin"].active'))  renderAdmin();
+}, 30000);
 
 // ── 初期描画 ─────────────────────────────────────────────────────────
 renderDP();
 renderSelectedChips();
-renderVoterList();
+loadVotes();

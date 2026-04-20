@@ -53,27 +53,33 @@
 
       <!-- ② エリア -->
       <div class="form-step">
-        <div class="step-label"><span class="step-num">②</span> 希望の開催エリア（東京23区）</div>
+        <div class="step-label"><span class="step-num">②</span> 希望の開催エリア（山手線エリア）</div>
+        <div class="area-map-wrap">
+          <div class="area-map-label area-map-n">北</div>
+          <div class="area-map-label area-map-e">東</div>
+          <div class="area-map-label area-map-s">南</div>
+          <div class="area-map-label area-map-w">西</div>
+        </div>
         <div class="area-grid" id="area-grid">
-          <div class="area-card" data-area="north" data-color="#3b82f6">
-            <div class="area-icon">🏢</div>
-            <div class="area-name">都心・北部</div>
-            <div class="area-desc">銀座・池袋・秋葉原・お茶の水</div>
+          <div class="area-card" data-area="north">
+            <div class="area-icon">🏟️</div>
+            <div class="area-name">北エリア</div>
+            <div class="area-desc">池袋・大塚・巣鴨・駒込・田端</div>
           </div>
-          <div class="area-card" data-area="east" data-color="#f97316">
+          <div class="area-card" data-area="east">
             <div class="area-icon">🏯</div>
-            <div class="area-name">東部</div>
-            <div class="area-desc">上野・浅草・錦糸町・北千住</div>
+            <div class="area-name">東エリア</div>
+            <div class="area-desc">上野・秋葉原・神田・東京・有楽町</div>
           </div>
-          <div class="area-card" data-area="west" data-color="#8b5cf6">
-            <div class="area-icon">🏙️</div>
-            <div class="area-name">西部</div>
-            <div class="area-desc">新宿・渋谷・中野・高円寺</div>
+          <div class="area-card" data-area="west">
+            <div class="area-icon">🌆</div>
+            <div class="area-name">西エリア</div>
+            <div class="area-desc">渋谷・原宿・代々木・新宿・高田馬場</div>
           </div>
-          <div class="area-card" data-area="south" data-color="#10b981">
+          <div class="area-card" data-area="south">
             <div class="area-icon">🗼</div>
-            <div class="area-name">南部</div>
-            <div class="area-desc">六本木・品川・恵比寿・目黒</div>
+            <div class="area-name">南エリア</div>
+            <div class="area-desc">品川・大崎・五反田・目黒・恵比寿</div>
           </div>
         </div>
       </div>
@@ -142,14 +148,6 @@
       <div class="result-card">
         <h3 class="result-card-title">🍽️ ごはん投票結果</h3>
         <div id="result-foods" class="result-bars"></div>
-      </div>
-
-      <!-- おすすめのお店（食べログ） -->
-      <div class="result-card tabelog-card">
-        <h3 class="result-card-title">🔍 食べログでおすすめを探す</h3>
-        <p class="tabelog-desc">多数決の結果をもとに、食べログの検索結果を表示します</p>
-        <div id="tabelog-winner" class="tabelog-winner"></div>
-        <div id="tabelog-links" class="tabelog-links"></div>
       </div>
 
     </div>

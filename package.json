@@ -1,0 +1,12 @@
+{
+  "name": "drinking-meetup-scheduler",
+  "version": "1.0.0",
+  "description": "飲み会スケジューラー",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.18.2"
+  }
+}
