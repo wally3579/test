@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>飲み会スケジューラー</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <div class="header-inner">
+      <h1>🍺 飲み会スケジューラー</h1>
+      <nav>
+        <button class="nav-btn active" data-tab="events">イベント</button>
+        <button class="nav-btn" data-tab="venues">会場</button>
+        <button class="nav-btn" data-tab="calendar">カレンダー</button>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <!-- イベントタブ -->
+    <section id="tab-events" class="tab active">
+      <div class="section-header">
+        <h2>飲み会イベント</h2>
+        <button class="btn btn-primary" id="btn-add-event">+ イベント追加</button>
+      </div>
+
+      <div class="filter-bar">
+        <button class="filter-btn active" data-filter="upcoming">予定</button>
+        <button class="filter-btn" data-filter="past">過去</button>
+        <button class="filter-btn" data-filter="all">すべて</button>
+      </div>
+
+      <div id="event-list" class="card-list"></div>
+    </section>
+
+    <!-- 会場タブ -->
+    <section id="tab-venues" class="tab">
+      <div class="section-header">
+        <h2>会場管理</h2>
+        <button class="btn btn-primary" id="btn-add-venue">+ 会場追加</button>
+      </div>
+      <div id="venue-list" class="card-list"></div>
+    </section>
+
+    <!-- カレンダータブ -->
+    <section id="tab-calendar" class="tab">
+      <div class="section-header">
+        <h2>カレンダー</h2>
+        <div class="calendar-nav">
+          <button class="btn btn-secondary" id="cal-prev">‹</button>
+          <span id="cal-month-label"></span>
+          <button class="btn btn-secondary" id="cal-next">›</button>
+        </div>
+      </div>
+      <div id="calendar-grid" class="calendar-grid"></div>
+      <div id="cal-day-events" class="cal-day-events hidden"></div>
+    </section>
+  </main>
+
+  <!-- イベントモーダル -->
+  <div id="modal-event" class="modal hidden">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3 id="modal-event-title">イベント追加</h3>
+        <button class="modal-close" data-modal="modal-event">✕</button>
+      </div>
+      <form id="form-event">
+        <input type="hidden" id="event-id">
+        <div class="form-group">
+          <label>イベント名 *</label>
+          <input type="text" id="event-name" placeholder="例: 月例飲み会" required>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>日付 *</label>
+            <input type="date" id="event-date" required>
+          </div>
+          <div class="form-group">
+            <label>開始時間</label>
+            <input type="time" id="event-time" value="19:00">
+          </div>
+        </div>
+        <div class="form-group">
+          <label>会場</label>
+          <select id="event-venue">
+            <option value="">-- 会場を選択 --</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>参加者（カンマ区切り）</label>
+          <input type="text" id="event-members" placeholder="例: 田中, 鈴木, 佐藤">
+        </div>
+        <div class="form-group">
+          <label>予算（円/人）</label>
+          <input type="number" id="event-budget" placeholder="例: 4000" min="0">
+        </div>
+        <div class="form-group">
+          <label>メモ</label>
+          <textarea id="event-note" rows="3" placeholder="連絡事項など"></textarea>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-modal="modal-event">キャンセル</button>
+          <button type="submit" class="btn btn-primary">保存</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 会場モーダル -->
+  <div id="modal-venue" class="modal hidden">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3 id="modal-venue-title">会場追加</h3>
+        <button class="modal-close" data-modal="modal-venue">✕</button>
+      </div>
+      <form id="form-venue">
+        <input type="hidden" id="venue-id">
+        <div class="form-group">
+          <label>会場名 *</label>
+          <input type="text" id="venue-name" placeholder="例: 居酒屋 花よ" required>
+        </div>
+        <div class="form-group">
+          <label>住所</label>
+          <input type="text" id="venue-address" placeholder="例: 東京都渋谷区...">
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>ジャンル</label>
+            <select id="venue-genre">
+              <option value="居酒屋">居酒屋</option>
+              <option value="焼肉">焼肉</option>
+              <option value="寿司">寿司</option>
+              <option value="中華">中華</option>
+              <option value="イタリアン">イタリアン</option>
+              <option value="バー">バー</option>
+              <option value="その他">その他</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>予算目安（円/人）</label>
+            <input type="number" id="venue-budget" placeholder="例: 4000" min="0">
+          </div>
+        </div>
+        <div class="form-group">
+          <label>評価</label>
+          <div class="star-rating" id="venue-stars">
+            <span data-val="1">★</span>
+            <span data-val="2">★</span>
+            <span data-val="3">★</span>
+            <span data-val="4">★</span>
+            <span data-val="5">★</span>
+          </div>
+          <input type="hidden" id="venue-rating" value="0">
+        </div>
+        <div class="form-group">
+          <label>メモ</label>
+          <textarea id="venue-note" rows="3" placeholder="個室あり、駅から徒歩5分など"></textarea>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-modal="modal-venue">キャンセル</button>
+          <button type="submit" class="btn btn-primary">保存</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 削除確認モーダル -->
+  <div id="modal-confirm" class="modal hidden">
+    <div class="modal-content modal-sm">
+      <div class="modal-header">
+        <h3>確認</h3>
+        <button class="modal-close" data-modal="modal-confirm">✕</button>
+      </div>
+      <p id="confirm-message">削除しますか？</p>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" data-modal="modal-confirm">キャンセル</button>
+        <button class="btn btn-danger" id="confirm-ok">削除</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
