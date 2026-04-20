@@ -1,21 +1,39 @@
 'use strict';
 
-// ── Storage helpers ──────────────────────────────────────────────
-const storage = {
-  get: key => JSON.parse(localStorage.getItem(key) || '[]'),
-  set: (key, val) => localStorage.setItem(key, JSON.stringify(val)),
+// ── 定数 ──────────────────────────────────────────────────────────
+const AREAS = {
+  north:  { label: '都心・北部', desc: '銀座・池袋・秋葉原', icon: '🏢', tabelogArea: '銀座・池袋・秋葉原' },
+  east:   { label: '東部',       desc: '上野・浅草・錦糸町', icon: '🏯', tabelogArea: '上野・浅草・錦糸町' },
+  west:   { label: '西部',       desc: '新宿・渋谷・中野',   icon: '🏙️', tabelogArea: '新宿・渋谷' },
+  south:  { label: '南部',       desc: '六本木・品川・恵比寿', icon: '🗼', tabelogArea: '六本木・品川・恵比寿' },
 };
 
-let events = storage.get('dps_events');
-let venues = storage.get('dps_venues');
-let confirmCallback = null;
+const FOODS = {
+  seafood:  { label: '海鮮居酒屋', emoji: '🐟', keyword: '海鮮居酒屋' },
+  yakitori: { label: '焼き鳥',     emoji: '🍗', keyword: '焼き鳥' },
+  local:    { label: '郷土料理',   emoji: '🍲', keyword: '郷土料理' },
+  italian:  { label: 'イタリアン', emoji: '🍝', keyword: 'イタリアン' },
+  korean:   { label: '韓国料理',   emoji: '🥩', keyword: '韓国料理' },
+};
 
-// ── Utility ──────────────────────────────────────────────────────
+// 食べログ検索URL生成（エリア名・ジャンルキーワードで検索）
+function tabelogUrl(areaLabel, foodKeyword) {
+  const q = encodeURIComponent(`${areaLabel} ${foodKeyword}`);
+  return `https://tabelog.com/rstLst/?vs=1&sa=${encodeURIComponent(areaLabel)}&sk=${encodeURIComponent(foodKeyword)}&lid=top_navi`;
+}
+
+// ── ストレージ ─────────────────────────────────────────────────────
+const store = {
+  get: () => JSON.parse(localStorage.getItem('dps_votes') || '[]'),
+  set: v => localStorage.setItem('dps_votes', JSON.stringify(v)),
+};
+let votes = store.get();
+
+// ── ユーティリティ ─────────────────────────────────────────────────
 function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2); }
-
-function saveEvents() { storage.set('dps_events', events); }
-function saveVenues() { storage.set('dps_venues', venues); }
-
+function esc(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
 function toast(msg) {
   const el = document.getElementById('toast');
   el.textContent = msg;
@@ -23,412 +41,325 @@ function toast(msg) {
   clearTimeout(el._t);
   el._t = setTimeout(() => el.classList.add('hidden'), 2500);
 }
-
-function formatDate(dateStr) {
-  if (!dateStr) return '';
-  const d = new Date(dateStr + 'T00:00:00');
-  return `${d.getFullYear()}/${String(d.getMonth()+1).padStart(2,'0')}/${String(d.getDate()).padStart(2,'0')}`;
+function dateLabel(d) {
+  const dt = new Date(d + 'T00:00:00');
+  const wd = ['日','月','火','水','木','金','土'][dt.getDay()];
+  return `${dt.getMonth()+1}/${dt.getDate()}(${wd})`;
+}
+function isPast(dateStr) {
+  const today = new Date(); today.setHours(0,0,0,0);
+  return new Date(dateStr + 'T00:00:00') < today;
 }
 
-function getMonthDay(dateStr) {
-  const d = new Date(dateStr + 'T00:00:00');
-  return {
-    month: (d.getMonth()+1) + '月',
-    day: d.getDate(),
-    weekday: ['日','月','火','水','木','金','土'][d.getDay()],
-  };
-}
-
-function isUpcoming(dateStr) {
-  return new Date(dateStr + 'T00:00:00') >= new Date(new Date().toDateString());
-}
-
-// ── Tab navigation ───────────────────────────────────────────────
+// ── タブ切り替え ────────────────────────────────────────────────────
 document.querySelectorAll('.nav-btn').forEach(btn => {
   btn.addEventListener('click', () => {
     document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
     document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
     btn.classList.add('active');
-    const tab = document.getElementById('tab-' + btn.dataset.tab);
-    tab.classList.add('active');
-    if (btn.dataset.tab === 'calendar') renderCalendar();
+    document.getElementById('tab-' + btn.dataset.tab).classList.add('active');
+    if (btn.dataset.tab === 'result') renderResult();
+    if (btn.dataset.tab === 'admin')  renderAdmin();
   });
 });
 
-// ── Modal helpers ────────────────────────────────────────────────
-function openModal(id) { document.getElementById(id).classList.remove('hidden'); }
-function closeModal(id) { document.getElementById(id).classList.add('hidden'); }
-
-document.querySelectorAll('[data-modal]').forEach(el => {
-  el.addEventListener('click', () => closeModal(el.dataset.modal));
-});
-
-// Close on backdrop click
-document.querySelectorAll('.modal').forEach(modal => {
-  modal.addEventListener('click', e => {
-    if (e.target === modal) closeModal(modal.id);
-  });
-});
-
-// ── Confirm modal ────────────────────────────────────────────────
-function confirm(message, cb) {
-  document.getElementById('confirm-message').textContent = message;
-  confirmCallback = cb;
-  openModal('modal-confirm');
+// ── 確認ダイアログ ──────────────────────────────────────────────────
+let confirmCb = null;
+function confirm(msg, cb) {
+  document.getElementById('confirm-msg').textContent = msg;
+  confirmCb = cb;
+  document.getElementById('modal-confirm').classList.remove('hidden');
 }
 document.getElementById('confirm-ok').addEventListener('click', () => {
-  closeModal('modal-confirm');
-  if (confirmCallback) confirmCallback();
+  document.getElementById('modal-confirm').classList.add('hidden');
+  if (confirmCb) confirmCb();
+});
+document.getElementById('confirm-cancel').addEventListener('click', () => {
+  document.getElementById('modal-confirm').classList.add('hidden');
+});
+document.getElementById('modal-confirm').addEventListener('click', e => {
+  if (e.target === e.currentTarget) e.currentTarget.classList.add('hidden');
 });
 
-// ── Filter ───────────────────────────────────────────────────────
-let currentFilter = 'upcoming';
-document.querySelectorAll('.filter-btn').forEach(btn => {
-  btn.addEventListener('click', () => {
-    document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
-    btn.classList.add('active');
-    currentFilter = btn.dataset.filter;
-    renderEvents();
+// ── 日程カレンダー ──────────────────────────────────────────────────
+let dpYear = new Date().getFullYear();
+let dpMonth = new Date().getMonth();
+let selectedDates = new Set();
+
+function renderDP() {
+  const label = document.getElementById('dp-month-label');
+  label.textContent = `${dpYear}年 ${dpMonth+1}月`;
+
+  const today = new Date(); today.setHours(0,0,0,0);
+  const firstDay = new Date(dpYear, dpMonth, 1).getDay();
+  const daysInMonth = new Date(dpYear, dpMonth+1, 0).getDate();
+  const daysInPrev = new Date(dpYear, dpMonth, 0).getDate();
+
+  const wds = ['日','月','火','水','木','金','土'];
+  let html = `<div class="dp-weekdays">${wds.map((w,i)=>`<div class="dp-weekday">${w}</div>`).join('')}</div><div class="dp-days">`;
+
+  let cells = [];
+  for (let i = firstDay-1; i >= 0; i--) cells.push({ day: daysInPrev-i, cur: false });
+  for (let d = 1; d <= daysInMonth; d++) cells.push({ day: d, cur: true });
+  while (cells.length % 7) cells.push({ day: cells.length - daysInMonth - firstDay + 1, cur: false });
+
+  cells.forEach((cell, idx) => {
+    const wd = idx % 7;
+    if (!cell.cur) { html += `<div class="dp-day other-month">${cell.day}</div>`; return; }
+    const ds = `${dpYear}-${String(dpMonth+1).padStart(2,'0')}-${String(cell.day).padStart(2,'0')}`;
+    const past = new Date(ds+'T00:00:00') < today;
+    const isToday = new Date(ds+'T00:00:00').getTime() === today.getTime();
+    const sel = selectedDates.has(ds);
+    const cls = ['dp-day',
+      past ? 'past' : '',
+      isToday ? 'today' : '',
+      sel ? 'selected' : '',
+      wd === 0 ? 'sun' : wd === 6 ? 'sat' : '',
+    ].filter(Boolean).join(' ');
+    html += `<div class="${cls}" data-date="${ds}">${cell.day}</div>`;
+  });
+
+  html += '</div>';
+  document.getElementById('dp-grid').innerHTML = html;
+
+  document.querySelectorAll('#dp-grid .dp-day[data-date]').forEach(el => {
+    el.addEventListener('click', () => {
+      const d = el.dataset.date;
+      if (el.classList.contains('past')) return;
+      if (selectedDates.has(d)) selectedDates.delete(d);
+      else selectedDates.add(d);
+      renderDP();
+      renderSelectedChips();
+    });
+  });
+}
+
+function renderSelectedChips() {
+  const sorted = [...selectedDates].sort();
+  document.getElementById('dp-selected').innerHTML = sorted.length
+    ? sorted.map(d => `<span class="date-chip">${dateLabel(d)}</span>`).join('')
+    : '<span style="color:var(--text-muted);font-size:.85rem">日付を選択してください</span>';
+}
+
+document.getElementById('dp-prev').addEventListener('click', () => {
+  dpMonth--; if (dpMonth < 0) { dpMonth = 11; dpYear--; }
+  renderDP();
+});
+document.getElementById('dp-next').addEventListener('click', () => {
+  dpMonth++; if (dpMonth > 11) { dpMonth = 0; dpYear++; }
+  renderDP();
+});
+
+// ── エリア選択 ──────────────────────────────────────────────────────
+let selectedArea = null;
+document.querySelectorAll('.area-card').forEach(card => {
+  card.addEventListener('click', () => {
+    document.querySelectorAll('.area-card').forEach(c => c.classList.remove('selected'));
+    card.classList.add('selected');
+    selectedArea = card.dataset.area;
   });
 });
 
-// ── Venue select helper ──────────────────────────────────────────
-function populateVenueSelect(selectedId = '') {
-  const sel = document.getElementById('event-venue');
-  sel.innerHTML = '<option value="">-- 会場を選択 --</option>';
-  venues.forEach(v => {
-    const opt = document.createElement('option');
-    opt.value = v.id;
-    opt.textContent = v.name;
-    if (v.id === selectedId) opt.selected = true;
-    sel.appendChild(opt);
+// ── ごはん選択 ──────────────────────────────────────────────────────
+let selectedFood = null;
+document.querySelectorAll('.food-card').forEach(card => {
+  card.addEventListener('click', () => {
+    document.querySelectorAll('.food-card').forEach(c => c.classList.remove('selected'));
+    card.classList.add('selected');
+    selectedFood = card.dataset.food;
   });
+});
+
+// ── フォーム送信 ────────────────────────────────────────────────────
+document.getElementById('btn-submit').addEventListener('click', () => {
+  const name = document.getElementById('input-name').value.trim();
+  if (!name) { toast('⚠️ お名前を入力してください'); return; }
+  if (selectedDates.size === 0) { toast('⚠️ 参加できる日を1日以上選んでください'); return; }
+  if (!selectedArea) { toast('⚠️ 希望エリアを選択してください'); return; }
+  if (!selectedFood) { toast('⚠️ 希望のごはんを選択してください'); return; }
+
+  const vote = {
+    id: uid(),
+    name,
+    dates: [...selectedDates].sort(),
+    area: selectedArea,
+    food: selectedFood,
+    ts: Date.now(),
+  };
+  votes.push(vote);
+  store.set(votes);
+
+  // フォームリセット
+  document.getElementById('input-name').value = '';
+  selectedDates.clear();
+  selectedArea = null;
+  selectedFood = null;
+  document.querySelectorAll('.area-card, .food-card').forEach(c => c.classList.remove('selected'));
+  renderDP();
+  renderSelectedChips();
+  renderVoterList();
+  toast(`✅ ${name} さんの回答を登録しました`);
+});
+
+// ── 登録者チップ ────────────────────────────────────────────────────
+function renderVoterList() {
+  document.getElementById('voter-count').textContent = votes.length;
+  document.getElementById('voter-chips').innerHTML = votes.length
+    ? votes.map(v => `<span class="voter-chip">👤 ${esc(v.name)}</span>`).join('')
+    : '<span style="color:var(--text-muted);font-size:.85rem">まだ登録者がいません</span>';
 }
 
-// ── Star rating ──────────────────────────────────────────────────
-function initStars() {
-  const stars = document.querySelectorAll('#venue-stars span');
-  stars.forEach(s => {
-    s.addEventListener('click', () => {
-      const val = +s.dataset.val;
-      document.getElementById('venue-rating').value = val;
-      stars.forEach(x => x.classList.toggle('active', +x.dataset.val <= val));
-    });
-    s.addEventListener('mouseover', () => {
-      stars.forEach(x => x.classList.toggle('active', +x.dataset.val <= +s.dataset.val));
-    });
-  });
-  document.getElementById('venue-stars').addEventListener('mouseleave', () => {
-    const val = +document.getElementById('venue-rating').value;
-    document.querySelectorAll('#venue-stars span').forEach(x =>
-      x.classList.toggle('active', +x.dataset.val <= val));
-  });
-}
-initStars();
-
-function setStars(val) {
-  document.getElementById('venue-rating').value = val;
-  document.querySelectorAll('#venue-stars span').forEach(x =>
-    x.classList.toggle('active', +x.dataset.val <= val));
+// ── 集計結果 ────────────────────────────────────────────────────────
+function tally(arr) {
+  const map = {};
+  arr.forEach(v => { map[v] = (map[v] || 0) + 1; });
+  return Object.entries(map).sort((a,b) => b[1]-a[1]);
 }
 
-function starsHtml(rating) {
-  return Array.from({length:5}, (_,i) =>
-    `<span class="${i < rating ? '' : 'empty'}">★</span>`).join('');
-}
-
-// ── Render Events ────────────────────────────────────────────────
-function renderEvents() {
-  const list = document.getElementById('event-list');
-  let filtered = events.filter(e => {
-    if (currentFilter === 'upcoming') return isUpcoming(e.date);
-    if (currentFilter === 'past') return !isUpcoming(e.date);
-    return true;
-  });
-  filtered.sort((a,b) => a.date.localeCompare(b.date));
-
-  if (filtered.length === 0) {
-    list.innerHTML = `<div class="empty-state"><div class="icon">🍺</div><p>イベントがありません<br>「+ イベント追加」から作成してください</p></div>`;
+function renderResult() {
+  if (votes.length === 0) {
+    document.getElementById('result-empty').classList.remove('hidden');
+    document.getElementById('result-content').classList.add('hidden');
     return;
   }
+  document.getElementById('result-empty').classList.add('hidden');
+  document.getElementById('result-content').classList.remove('hidden');
 
-  list.innerHTML = filtered.map(ev => {
-    const md = getMonthDay(ev.date);
-    const venue = venues.find(v => v.id === ev.venueId);
-    const upcoming = isUpcoming(ev.date);
-    const members = ev.members ? ev.members.split(',').map(m => m.trim()).filter(Boolean) : [];
-    return `
-    <div class="card ${upcoming ? '' : 'past'}" data-id="${ev.id}">
-      <div class="card-date">
-        <div class="month">${md.month}</div>
-        <div class="day">${md.day}</div>
-        <div class="month">(${md.weekday})</div>
-      </div>
-      <div class="card-body">
-        <div class="card-title">${escHtml(ev.name)}</div>
-        <div class="card-meta">
-          ${ev.time ? `<span>🕐 ${ev.time}</span>` : ''}
-          ${venue ? `<span>📍 ${escHtml(venue.name)}</span>` : ''}
-          ${ev.budget ? `<span>💰 ${Number(ev.budget).toLocaleString()}円/人</span>` : ''}
-          <span>👥 ${members.length || 0}名</span>
+  // ── 日程集計 ────────────────────────────────────────────────────
+  const dateCounts = tally(votes.flatMap(v => v.dates));
+  const maxDateVotes = dateCounts[0]?.[1] || 1;
+  document.getElementById('result-dates').innerHTML = dateCounts.slice(0, 10).map(([d, cnt], i) => {
+    const medal = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : '';
+    const cls = i === 0 ? 'top1' : i <= 2 ? 'top2' : '';
+    return `<div class="date-result-chip ${cls}">
+      <div class="date-medal">${medal}</div>
+      <div class="date-result-chip-date">${dateLabel(d)}</div>
+      <div class="date-result-chip-count">${cnt}票</div>
+    </div>`;
+  }).join('') || '<span style="color:var(--text-muted)">データなし</span>';
+
+  // ── エリア集計 ───────────────────────────────────────────────────
+  const areaCounts = tally(votes.map(v => v.area));
+  const maxArea = areaCounts[0]?.[1] || 1;
+  document.getElementById('result-areas').innerHTML = areaCounts.map(([id, cnt], i) => {
+    const area = AREAS[id];
+    const pct = Math.round(cnt / maxArea * 100);
+    const isWin = i === 0;
+    return `<div class="result-bar-row">
+      <div class="result-bar-label">${area.icon} ${area.label}</div>
+      <div class="result-bar-track">
+        <div class="result-bar-fill ${isWin ? 'winner' : ''}" style="width:${pct}%">
+          ${pct >= 15 ? `<span class="result-bar-num">${cnt}票</span>` : ''}
         </div>
-        ${members.length ? `<div class="card-members">${members.map(m=>`<span class="member-chip">${escHtml(m)}</span>`).join('')}</div>` : ''}
-        ${ev.note ? `<div class="card-note">📝 ${escHtml(ev.note)}</div>` : ''}
       </div>
-      <div class="card-actions">
-        <button class="btn btn-secondary btn-sm" onclick="editEvent('${ev.id}')">編集</button>
-        <button class="btn btn-danger btn-sm" onclick="deleteEvent('${ev.id}')">削除</button>
+      ${pct < 15 ? `<span class="result-bar-num-outside">${cnt}票</span>` : ''}
+    </div>`;
+  }).join('');
+
+  // ── ごはん集計 ──────────────────────────────────────────────────
+  const foodCounts = tally(votes.map(v => v.food));
+  const maxFood = foodCounts[0]?.[1] || 1;
+  document.getElementById('result-foods').innerHTML = foodCounts.map(([id, cnt], i) => {
+    const food = FOODS[id];
+    const pct = Math.round(cnt / maxFood * 100);
+    const isWin = i === 0;
+    return `<div class="result-bar-row">
+      <div class="result-bar-label">${food.emoji} ${food.label}</div>
+      <div class="result-bar-track">
+        <div class="result-bar-fill ${isWin ? 'winner' : ''}" style="width:${pct}%">
+          ${pct >= 15 ? `<span class="result-bar-num">${cnt}票</span>` : ''}
+        </div>
       </div>
+      ${pct < 15 ? `<span class="result-bar-num-outside">${cnt}票</span>` : ''}
+    </div>`;
+  }).join('');
+
+  // ── 食べログリンク ──────────────────────────────────────────────
+  const winArea = areaCounts[0]?.[0];
+  const winFood = foodCounts[0]?.[0];
+  const winDate = dateCounts[0]?.[0];
+
+  if (winArea && winFood) {
+    const area = AREAS[winArea];
+    const food = FOODS[winFood];
+
+    document.getElementById('tabelog-winner').innerHTML = `
+      <div class="tabelog-winner-item">
+        <span class="tabelog-winner-badge">エリア</span>
+        <span class="tabelog-winner-val">${area.icon} ${area.label}</span>
+      </div>
+      <span style="color:var(--border);font-size:1.2rem">＋</span>
+      <div class="tabelog-winner-item">
+        <span class="tabelog-winner-badge">ごはん</span>
+        <span class="tabelog-winner-val">${food.emoji} ${food.label}</span>
+      </div>
+      ${winDate ? `<span style="color:var(--border);font-size:1.2rem">＋</span>
+      <div class="tabelog-winner-item">
+        <span class="tabelog-winner-badge">日程</span>
+        <span class="tabelog-winner-val">📅 ${dateLabel(winDate)}</span>
+      </div>` : ''}
+    `;
+
+    // 代表エリアごとに食べログリンク生成
+    const areaSubAreas = area.tabelogArea.split('・');
+    document.getElementById('tabelog-links').innerHTML = areaSubAreas.map(sub => {
+      const url = tabelogUrl(sub, food.keyword);
+      return `<a href="${url}" target="_blank" rel="noopener" class="tabelog-link-btn">
+        <span class="tbl-logo">食べログ</span>
+        ${food.emoji} ${food.label}（${sub}）で検索
+      </a>`;
+    }).join('');
+  }
+}
+
+// ── 管理タブ ─────────────────────────────────────────────────────────
+function renderAdmin() {
+  const list = document.getElementById('admin-list');
+  if (votes.length === 0) {
+    list.innerHTML = '<div class="empty-state"><div class="empty-icon">📋</div><p>登録データがありません</p></div>';
+    return;
+  }
+  list.innerHTML = votes.map(v => {
+    const area = AREAS[v.area];
+    const food = FOODS[v.food];
+    return `<div class="admin-item">
+      <div class="admin-item-body">
+        <div class="admin-item-name">👤 ${esc(v.name)}</div>
+        <div class="admin-item-meta">
+          <span class="admin-tag">${area.icon} ${area.label}</span>
+          <span class="admin-tag">${food.emoji} ${food.label}</span>
+          <span class="admin-tag">📅 ${v.dates.length}日選択</span>
+          <span style="color:var(--text-muted)">${v.dates.map(dateLabel).join(' / ')}</span>
+        </div>
+      </div>
+      <button class="btn btn-danger btn-sm" onclick="deleteVote('${v.id}')">削除</button>
     </div>`;
   }).join('');
 }
 
-function escHtml(s) {
-  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
-}
-
-// ── Render Venues ────────────────────────────────────────────────
-function renderVenues() {
-  const list = document.getElementById('venue-list');
-  if (venues.length === 0) {
-    list.innerHTML = `<div class="empty-state"><div class="icon">🏮</div><p>会場が登録されていません<br>「+ 会場追加」から登録してください</p></div>`;
-    return;
-  }
-  list.innerHTML = venues.map(v => `
-    <div class="card venue-card" data-id="${v.id}">
-      <div class="card-body">
-        <span class="venue-genre">${escHtml(v.genre || 'その他')}</span>
-        <div class="card-title">${escHtml(v.name)}</div>
-        <div class="card-meta">
-          ${v.address ? `<span>📍 ${escHtml(v.address)}</span>` : ''}
-          ${v.budget ? `<span>💰 ${Number(v.budget).toLocaleString()}円/人</span>` : ''}
-        </div>
-        <div class="stars">${starsHtml(+v.rating || 0)}</div>
-        ${v.note ? `<div class="card-note">📝 ${escHtml(v.note)}</div>` : ''}
-      </div>
-      <div class="card-actions">
-        <button class="btn btn-secondary btn-sm" onclick="editVenue('${v.id}')">編集</button>
-        <button class="btn btn-danger btn-sm" onclick="deleteVenue('${v.id}')">削除</button>
-      </div>
-    </div>`).join('');
-}
-
-// ── Event CRUD ───────────────────────────────────────────────────
-document.getElementById('btn-add-event').addEventListener('click', () => {
-  document.getElementById('form-event').reset();
-  document.getElementById('event-id').value = '';
-  document.getElementById('modal-event-title').textContent = 'イベント追加';
-  populateVenueSelect();
-  openModal('modal-event');
-});
-
-window.editEvent = id => {
-  const ev = events.find(e => e.id === id);
-  if (!ev) return;
-  document.getElementById('event-id').value = ev.id;
-  document.getElementById('event-name').value = ev.name || '';
-  document.getElementById('event-date').value = ev.date || '';
-  document.getElementById('event-time').value = ev.time || '';
-  document.getElementById('event-members').value = ev.members || '';
-  document.getElementById('event-budget').value = ev.budget || '';
-  document.getElementById('event-note').value = ev.note || '';
-  populateVenueSelect(ev.venueId);
-  document.getElementById('modal-event-title').textContent = 'イベント編集';
-  openModal('modal-event');
-};
-
-window.deleteEvent = id => {
-  confirm('このイベントを削除しますか？', () => {
-    events = events.filter(e => e.id !== id);
-    saveEvents();
-    renderEvents();
-    toast('イベントを削除しました');
+window.deleteVote = id => {
+  const v = votes.find(x => x.id === id);
+  confirm(`${v?.name || ''} さんの回答を削除しますか？`, () => {
+    votes = votes.filter(x => x.id !== id);
+    store.set(votes);
+    renderAdmin();
+    renderVoterList();
+    toast('削除しました');
   });
 };
 
-document.getElementById('form-event').addEventListener('submit', e => {
-  e.preventDefault();
-  const id = document.getElementById('event-id').value;
-  const data = {
-    id: id || uid(),
-    name: document.getElementById('event-name').value.trim(),
-    date: document.getElementById('event-date').value,
-    time: document.getElementById('event-time').value,
-    venueId: document.getElementById('event-venue').value,
-    members: document.getElementById('event-members').value,
-    budget: document.getElementById('event-budget').value,
-    note: document.getElementById('event-note').value.trim(),
-  };
-  if (id) {
-    events = events.map(ev => ev.id === id ? data : ev);
-    toast('イベントを更新しました');
-  } else {
-    events.push(data);
-    toast('イベントを追加しました');
-  }
-  saveEvents();
-  closeModal('modal-event');
-  renderEvents();
-});
-
-// ── Venue CRUD ───────────────────────────────────────────────────
-document.getElementById('btn-add-venue').addEventListener('click', () => {
-  document.getElementById('form-venue').reset();
-  document.getElementById('venue-id').value = '';
-  setStars(0);
-  document.getElementById('modal-venue-title').textContent = '会場追加';
-  openModal('modal-venue');
-});
-
-window.editVenue = id => {
-  const v = venues.find(x => x.id === id);
-  if (!v) return;
-  document.getElementById('venue-id').value = v.id;
-  document.getElementById('venue-name').value = v.name || '';
-  document.getElementById('venue-address').value = v.address || '';
-  document.getElementById('venue-genre').value = v.genre || '居酒屋';
-  document.getElementById('venue-budget').value = v.budget || '';
-  document.getElementById('venue-note').value = v.note || '';
-  setStars(+v.rating || 0);
-  document.getElementById('modal-venue-title').textContent = '会場編集';
-  openModal('modal-venue');
-};
-
-window.deleteVenue = id => {
-  confirm('この会場を削除しますか？', () => {
-    venues = venues.filter(v => v.id !== id);
-    saveVenues();
-    events = events.map(ev => ev.venueId === id ? {...ev, venueId: ''} : ev);
-    saveEvents();
-    renderVenues();
-    toast('会場を削除しました');
+document.getElementById('btn-reset-all').addEventListener('click', () => {
+  if (votes.length === 0) { toast('データがありません'); return; }
+  confirm(`全${votes.length}件のデータを削除しますか？この操作は取り消せません。`, () => {
+    votes = [];
+    store.set(votes);
+    renderAdmin();
+    renderVoterList();
+    toast('全データを削除しました');
   });
-};
-
-document.getElementById('form-venue').addEventListener('submit', e => {
-  e.preventDefault();
-  const id = document.getElementById('venue-id').value;
-  const data = {
-    id: id || uid(),
-    name: document.getElementById('venue-name').value.trim(),
-    address: document.getElementById('venue-address').value.trim(),
-    genre: document.getElementById('venue-genre').value,
-    budget: document.getElementById('venue-budget').value,
-    rating: document.getElementById('venue-rating').value,
-    note: document.getElementById('venue-note').value.trim(),
-  };
-  if (id) {
-    venues = venues.map(v => v.id === id ? data : v);
-    toast('会場を更新しました');
-  } else {
-    venues.push(data);
-    toast('会場を追加しました');
-  }
-  saveVenues();
-  closeModal('modal-venue');
-  renderVenues();
 });
 
-// ── Calendar ─────────────────────────────────────────────────────
-let calYear = new Date().getFullYear();
-let calMonth = new Date().getMonth();
-
-document.getElementById('cal-prev').addEventListener('click', () => {
-  calMonth--;
-  if (calMonth < 0) { calMonth = 11; calYear--; }
-  renderCalendar();
-});
-document.getElementById('cal-next').addEventListener('click', () => {
-  calMonth++;
-  if (calMonth > 11) { calMonth = 0; calYear++; }
-  renderCalendar();
-});
-
-function renderCalendar() {
-  const label = document.getElementById('cal-month-label');
-  label.textContent = `${calYear}年 ${calMonth+1}月`;
-
-  const grid = document.getElementById('calendar-grid');
-  const today = new Date();
-  const firstDay = new Date(calYear, calMonth, 1).getDay();
-  const daysInMonth = new Date(calYear, calMonth+1, 0).getDate();
-  const daysInPrev = new Date(calYear, calMonth, 0).getDate();
-
-  const eventMap = {};
-  events.forEach(ev => {
-    if (!ev.date) return;
-    const d = new Date(ev.date + 'T00:00:00');
-    if (d.getFullYear() === calYear && d.getMonth() === calMonth) {
-      const day = d.getDate();
-      if (!eventMap[day]) eventMap[day] = [];
-      eventMap[day].push(ev);
-    }
-  });
-
-  const weekdays = ['日','月','火','水','木','金','土'];
-  let html = `<div class="cal-weekdays">${weekdays.map(d=>`<div class="cal-weekday">${d}</div>`).join('')}</div><div class="cal-days">`;
-
-  let cells = [];
-  for (let i = firstDay - 1; i >= 0; i--) {
-    cells.push({ day: daysInPrev - i, cur: false });
-  }
-  for (let d = 1; d <= daysInMonth; d++) {
-    cells.push({ day: d, cur: true });
-  }
-  while (cells.length % 7 !== 0) {
-    cells.push({ day: cells.length - daysInMonth - firstDay + 1, cur: false });
-  }
-
-  cells.forEach(cell => {
-    const isToday = cell.cur && today.getFullYear() === calYear && today.getMonth() === calMonth && today.getDate() === cell.day;
-    const evs = cell.cur ? (eventMap[cell.day] || []) : [];
-    const cls = ['cal-day', !cell.cur ? 'other-month' : '', isToday ? 'today' : ''].join(' ');
-    const dateStr = cell.cur ? `${calYear}-${String(calMonth+1).padStart(2,'0')}-${String(cell.day).padStart(2,'0')}` : '';
-    html += `<div class="${cls}" ${dateStr ? `data-date="${dateStr}"` : ''}>
-      <div class="cal-day-num">${cell.day}</div>
-      ${evs.slice(0,2).map(ev=>`<div class="cal-event-dot">${escHtml(ev.name)}</div>`).join('')}
-      ${evs.length > 2 ? `<div class="cal-event-dot">+${evs.length-2}</div>` : ''}
-    </div>`;
-  });
-
-  html += '</div>';
-  grid.innerHTML = html;
-
-  grid.querySelectorAll('.cal-day[data-date]').forEach(el => {
-    el.addEventListener('click', () => showDayEvents(el.dataset.date));
-  });
-
-  document.getElementById('cal-day-events').classList.add('hidden');
-}
-
-function showDayEvents(dateStr) {
-  const d = new Date(dateStr + 'T00:00:00');
-  const dayEvents = events.filter(ev => ev.date === dateStr);
-  const panel = document.getElementById('cal-day-events');
-  const label = `${d.getMonth()+1}月${d.getDate()}日 (${['日','月','火','水','木','金','土'][d.getDay()]})`;
-
-  if (dayEvents.length === 0) {
-    panel.innerHTML = `<h4>${label}</h4><p style="color:var(--text-muted);font-size:.9rem">この日のイベントはありません</p>`;
-  } else {
-    panel.innerHTML = `<h4>${label}</h4>` + dayEvents.map(ev => {
-      const venue = venues.find(v => v.id === ev.venueId);
-      return `<div class="card" style="margin-top:10px">
-        <div class="card-body">
-          <div class="card-title">${escHtml(ev.name)}</div>
-          <div class="card-meta">
-            ${ev.time ? `<span>🕐 ${ev.time}</span>` : ''}
-            ${venue ? `<span>📍 ${escHtml(venue.name)}</span>` : ''}
-          </div>
-        </div>
-        <div class="card-actions">
-          <button class="btn btn-secondary btn-sm" onclick="editEvent('${ev.id}')">編集</button>
-        </div>
-      </div>`;
-    }).join('');
-  }
-  panel.classList.remove('hidden');
-}
-
-// ── Init ─────────────────────────────────────────────────────────
-renderEvents();
-renderVenues();
+// ── 初期描画 ─────────────────────────────────────────────────────────
+renderDP();
+renderSelectedChips();
+renderVoterList();

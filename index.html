@@ -3,186 +3,182 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>飲み会スケジューラー</title>
+  <title>飲み会日程・会場 投票</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <header>
-    <div class="header-inner">
-      <h1>🍺 飲み会スケジューラー</h1>
-      <nav>
-        <button class="nav-btn active" data-tab="events">イベント</button>
-        <button class="nav-btn" data-tab="venues">会場</button>
-        <button class="nav-btn" data-tab="calendar">カレンダー</button>
-      </nav>
+
+<header>
+  <div class="header-inner">
+    <div class="header-title">
+      <span class="header-icon">🍺</span>
+      <div>
+        <h1>飲み会スケジューラー</h1>
+        <p class="header-sub">みんなの希望を集めて、ベストな飲み会を決めよう</p>
+      </div>
     </div>
-  </header>
+    <nav>
+      <button class="nav-btn active" data-tab="vote">参加登録</button>
+      <button class="nav-btn" data-tab="result">集計結果</button>
+      <button class="nav-btn" data-tab="admin">管理</button>
+    </nav>
+  </div>
+</header>
 
-  <main>
-    <!-- イベントタブ -->
-    <section id="tab-events" class="tab active">
-      <div class="section-header">
-        <h2>飲み会イベント</h2>
-        <button class="btn btn-primary" id="btn-add-event">+ イベント追加</button>
+<main>
+
+  <!-- =================== 参加登録タブ =================== -->
+  <section id="tab-vote" class="tab active">
+
+    <div class="form-card">
+      <h2 class="form-card-title">参加登録フォーム</h2>
+
+      <!-- ④ 名前 -->
+      <div class="form-step">
+        <div class="step-label"><span class="step-num">④</span> お名前</div>
+        <input type="text" id="input-name" class="text-input" placeholder="例: 田中">
       </div>
 
-      <div class="filter-bar">
-        <button class="filter-btn active" data-filter="upcoming">予定</button>
-        <button class="filter-btn" data-filter="past">過去</button>
-        <button class="filter-btn" data-filter="all">すべて</button>
-      </div>
-
-      <div id="event-list" class="card-list"></div>
-    </section>
-
-    <!-- 会場タブ -->
-    <section id="tab-venues" class="tab">
-      <div class="section-header">
-        <h2>会場管理</h2>
-        <button class="btn btn-primary" id="btn-add-venue">+ 会場追加</button>
-      </div>
-      <div id="venue-list" class="card-list"></div>
-    </section>
-
-    <!-- カレンダータブ -->
-    <section id="tab-calendar" class="tab">
-      <div class="section-header">
-        <h2>カレンダー</h2>
-        <div class="calendar-nav">
-          <button class="btn btn-secondary" id="cal-prev">‹</button>
-          <span id="cal-month-label"></span>
-          <button class="btn btn-secondary" id="cal-next">›</button>
+      <!-- ① 日程 -->
+      <div class="form-step">
+        <div class="step-label"><span class="step-num">①</span> 参加できる日を選んでください（複数選択可）</div>
+        <div class="cal-nav-row">
+          <button class="cal-nav-btn" id="dp-prev">‹</button>
+          <span id="dp-month-label" class="cal-month-label"></span>
+          <button class="cal-nav-btn" id="dp-next">›</button>
         </div>
+        <div id="dp-grid" class="dp-grid"></div>
+        <div id="dp-selected" class="dp-selected-list"></div>
       </div>
-      <div id="calendar-grid" class="calendar-grid"></div>
-      <div id="cal-day-events" class="cal-day-events hidden"></div>
-    </section>
-  </main>
 
-  <!-- イベントモーダル -->
-  <div id="modal-event" class="modal hidden">
-    <div class="modal-content">
-      <div class="modal-header">
-        <h3 id="modal-event-title">イベント追加</h3>
-        <button class="modal-close" data-modal="modal-event">✕</button>
-      </div>
-      <form id="form-event">
-        <input type="hidden" id="event-id">
-        <div class="form-group">
-          <label>イベント名 *</label>
-          <input type="text" id="event-name" placeholder="例: 月例飲み会" required>
-        </div>
-        <div class="form-row">
-          <div class="form-group">
-            <label>日付 *</label>
-            <input type="date" id="event-date" required>
+      <!-- ② エリア -->
+      <div class="form-step">
+        <div class="step-label"><span class="step-num">②</span> 希望の開催エリア（東京23区）</div>
+        <div class="area-grid" id="area-grid">
+          <div class="area-card" data-area="north" data-color="#3b82f6">
+            <div class="area-icon">🏢</div>
+            <div class="area-name">都心・北部</div>
+            <div class="area-desc">銀座・池袋・秋葉原・お茶の水</div>
           </div>
-          <div class="form-group">
-            <label>開始時間</label>
-            <input type="time" id="event-time" value="19:00">
+          <div class="area-card" data-area="east" data-color="#f97316">
+            <div class="area-icon">🏯</div>
+            <div class="area-name">東部</div>
+            <div class="area-desc">上野・浅草・錦糸町・北千住</div>
+          </div>
+          <div class="area-card" data-area="west" data-color="#8b5cf6">
+            <div class="area-icon">🏙️</div>
+            <div class="area-name">西部</div>
+            <div class="area-desc">新宿・渋谷・中野・高円寺</div>
+          </div>
+          <div class="area-card" data-area="south" data-color="#10b981">
+            <div class="area-icon">🗼</div>
+            <div class="area-name">南部</div>
+            <div class="area-desc">六本木・品川・恵比寿・目黒</div>
           </div>
         </div>
-        <div class="form-group">
-          <label>会場</label>
-          <select id="event-venue">
-            <option value="">-- 会場を選択 --</option>
-          </select>
+      </div>
+
+      <!-- ③ ごはん -->
+      <div class="form-step">
+        <div class="step-label"><span class="step-num">③</span> 希望のごはん</div>
+        <div class="food-grid" id="food-grid">
+          <div class="food-card" data-food="seafood">
+            <div class="food-emoji">🐟</div>
+            <div class="food-name">海鮮居酒屋</div>
+          </div>
+          <div class="food-card" data-food="yakitori">
+            <div class="food-emoji">🍗</div>
+            <div class="food-name">焼き鳥</div>
+          </div>
+          <div class="food-card" data-food="local">
+            <div class="food-emoji">🍲</div>
+            <div class="food-name">郷土料理</div>
+          </div>
+          <div class="food-card" data-food="italian">
+            <div class="food-emoji">🍝</div>
+            <div class="food-name">イタリアン</div>
+          </div>
+          <div class="food-card" data-food="korean">
+            <div class="food-emoji">🥩</div>
+            <div class="food-name">韓国料理</div>
+          </div>
         </div>
-        <div class="form-group">
-          <label>参加者（カンマ区切り）</label>
-          <input type="text" id="event-members" placeholder="例: 田中, 鈴木, 佐藤">
-        </div>
-        <div class="form-group">
-          <label>予算（円/人）</label>
-          <input type="number" id="event-budget" placeholder="例: 4000" min="0">
-        </div>
-        <div class="form-group">
-          <label>メモ</label>
-          <textarea id="event-note" rows="3" placeholder="連絡事項など"></textarea>
-        </div>
-        <div class="modal-footer">
-          <button type="button" class="btn btn-secondary" data-modal="modal-event">キャンセル</button>
-          <button type="submit" class="btn btn-primary">保存</button>
-        </div>
-      </form>
+      </div>
+
+      <button id="btn-submit" class="submit-btn">登録する</button>
+    </div>
+
+    <!-- 登録者一覧 -->
+    <div class="voter-list-section">
+      <h3 class="voter-list-title">登録済みの参加者 <span id="voter-count" class="voter-count">0</span>名</h3>
+      <div id="voter-chips" class="voter-chips"></div>
+    </div>
+
+  </section>
+
+  <!-- =================== 集計結果タブ =================== -->
+  <section id="tab-result" class="tab">
+
+    <div id="result-empty" class="empty-state">
+      <div class="empty-icon">📊</div>
+      <p>まだ誰も登録していません<br>「参加登録」タブからフォームを入力してください</p>
+    </div>
+
+    <div id="result-content" class="hidden">
+
+      <!-- 日程 -->
+      <div class="result-card">
+        <h3 class="result-card-title">📅 候補日程（票数順）</h3>
+        <div id="result-dates" class="result-dates"></div>
+      </div>
+
+      <!-- エリア -->
+      <div class="result-card">
+        <h3 class="result-card-title">📍 エリア投票結果</h3>
+        <div id="result-areas" class="result-bars"></div>
+      </div>
+
+      <!-- ごはん -->
+      <div class="result-card">
+        <h3 class="result-card-title">🍽️ ごはん投票結果</h3>
+        <div id="result-foods" class="result-bars"></div>
+      </div>
+
+      <!-- おすすめのお店（食べログ） -->
+      <div class="result-card tabelog-card">
+        <h3 class="result-card-title">🔍 食べログでおすすめを探す</h3>
+        <p class="tabelog-desc">多数決の結果をもとに、食べログの検索結果を表示します</p>
+        <div id="tabelog-winner" class="tabelog-winner"></div>
+        <div id="tabelog-links" class="tabelog-links"></div>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- =================== 管理タブ =================== -->
+  <section id="tab-admin" class="tab">
+    <div class="admin-header">
+      <h2>登録データ管理</h2>
+      <button id="btn-reset-all" class="btn btn-danger">全データ削除</button>
+    </div>
+    <div id="admin-list" class="admin-list"></div>
+  </section>
+
+</main>
+
+<div id="toast" class="toast hidden"></div>
+
+<!-- 確認ダイアログ -->
+<div id="modal-confirm" class="modal hidden">
+  <div class="modal-box">
+    <p id="confirm-msg"></p>
+    <div class="modal-btns">
+      <button class="btn btn-secondary" id="confirm-cancel">キャンセル</button>
+      <button class="btn btn-danger" id="confirm-ok">削除</button>
     </div>
   </div>
+</div>
 
-  <!-- 会場モーダル -->
-  <div id="modal-venue" class="modal hidden">
-    <div class="modal-content">
-      <div class="modal-header">
-        <h3 id="modal-venue-title">会場追加</h3>
-        <button class="modal-close" data-modal="modal-venue">✕</button>
-      </div>
-      <form id="form-venue">
-        <input type="hidden" id="venue-id">
-        <div class="form-group">
-          <label>会場名 *</label>
-          <input type="text" id="venue-name" placeholder="例: 居酒屋 花よ" required>
-        </div>
-        <div class="form-group">
-          <label>住所</label>
-          <input type="text" id="venue-address" placeholder="例: 東京都渋谷区...">
-        </div>
-        <div class="form-row">
-          <div class="form-group">
-            <label>ジャンル</label>
-            <select id="venue-genre">
-              <option value="居酒屋">居酒屋</option>
-              <option value="焼肉">焼肉</option>
-              <option value="寿司">寿司</option>
-              <option value="中華">中華</option>
-              <option value="イタリアン">イタリアン</option>
-              <option value="バー">バー</option>
-              <option value="その他">その他</option>
-            </select>
-          </div>
-          <div class="form-group">
-            <label>予算目安（円/人）</label>
-            <input type="number" id="venue-budget" placeholder="例: 4000" min="0">
-          </div>
-        </div>
-        <div class="form-group">
-          <label>評価</label>
-          <div class="star-rating" id="venue-stars">
-            <span data-val="1">★</span>
-            <span data-val="2">★</span>
-            <span data-val="3">★</span>
-            <span data-val="4">★</span>
-            <span data-val="5">★</span>
-          </div>
-          <input type="hidden" id="venue-rating" value="0">
-        </div>
-        <div class="form-group">
-          <label>メモ</label>
-          <textarea id="venue-note" rows="3" placeholder="個室あり、駅から徒歩5分など"></textarea>
-        </div>
-        <div class="modal-footer">
-          <button type="button" class="btn btn-secondary" data-modal="modal-venue">キャンセル</button>
-          <button type="submit" class="btn btn-primary">保存</button>
-        </div>
-      </form>
-    </div>
-  </div>
-
-  <!-- 削除確認モーダル -->
-  <div id="modal-confirm" class="modal hidden">
-    <div class="modal-content modal-sm">
-      <div class="modal-header">
-        <h3>確認</h3>
-        <button class="modal-close" data-modal="modal-confirm">✕</button>
-      </div>
-      <p id="confirm-message">削除しますか？</p>
-      <div class="modal-footer">
-        <button class="btn btn-secondary" data-modal="modal-confirm">キャンセル</button>
-        <button class="btn btn-danger" id="confirm-ok">削除</button>
-      </div>
-    </div>
-  </div>
-
-  <div id="toast" class="toast hidden"></div>
-
-  <script src="app.js"></script>
+<script src="app.js"></script>
 </body>
 </html>
